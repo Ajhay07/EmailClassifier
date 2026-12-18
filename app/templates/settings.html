@@ -29,19 +29,8 @@
     {% endif %}
   </div>
 
-  {% if is_serverless %}
-    <!-- Demo deployment: Gmail OAuth needs a local browser + persistent token,
-         neither available on serverless hosting. -->
-    <div style="margin-top:14px; font-size:13.5px; color:#44474d; display:flex; align-items:flex-start; gap:10px;">
-      <svg class="ic" viewBox="0 0 24 24" style="flex-shrink:0; margin-top:2px; color:var(--orange);"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r=".5" fill="currentColor"/></svg>
-      <div>
-        This is a hosted demo. Gmail sign-in opens a browser on the server and needs a persistent token, which this hosting can't provide — so it's disabled here.
-        <br>The classifier, dashboard, categories, and analytics below all run live — paste or upload an email to try it. Gmail sync works when the app is run locally (<code>python main.py</code>) with a <code>credentials.json</code> file.
-      </div>
-    </div>
-
-  {% elif gmail.connected %}
-    <!-- Connected: show sync controls -->
+  {% if gmail.connected %}
+    <!-- Connected: show sync controls (same form works for either backend) -->
     <form method="POST" action="{{ url_for('gmail_sync') }}" style="margin-top:16px;">
       <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap;">
         <label style="margin:0; display:flex; align-items:center; gap:8px; font-weight:500; color:#44474d;">
@@ -66,8 +55,15 @@
     </form>
 
   {% elif gmail.has_credentials %}
-    <!-- Credentials present, needs authorization -->
-    <div style="margin-top:14px; font-size:13.5px; color:#44474d;">OAuth credentials are in place. Authorize the app to finish connecting — a browser window will open for the company Google account to sign in.</div>
+    <!-- Configured (web OAuth client + Upstash, or local credentials.json),
+         just needs the user to authorize -->
+    <div style="margin-top:14px; font-size:13.5px; color:#44474d;">
+      {% if is_serverless %}
+        Gmail is configured for this deployment. Click Connect to sign in with Google — you'll be redirected back here once you grant access.
+      {% else %}
+        OAuth credentials are in place. Authorize the app to finish connecting — a browser window will open for the company Google account to sign in.
+      {% endif %}
+    </div>
     <div style="height:14px"></div>
     <form method="POST" action="{{ url_for('gmail_connect') }}">
       <button type="submit" class="btn orange sm">
@@ -76,8 +72,21 @@
       </button>
     </form>
 
+  {% elif is_serverless %}
+    <!-- Serverless, but GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI or the Upstash
+         store aren't set up yet on this deployment -->
+    <div style="margin-top:16px; font-size:13px; font-weight:600; color:#44474d; margin-bottom:8px;">One-time setup for this deployment</div>
+    <ol class="steps">
+      <li>In <strong>Google Cloud Console → Clients</strong>, create an OAuth client of type <strong>Web application</strong> (not Desktop).</li>
+      <li>Add this exact <strong>Authorized redirect URI</strong>: <code>{{ request.url_root.rstrip('/') }}/gmail/oauth2callback</code></li>
+      <li>In <strong>Vercel → Storage</strong>, add an <strong>Upstash Redis</strong> database to this project (free tier) — this holds the sign-in token between requests.</li>
+      <li>In <strong>Vercel → Settings → Environment Variables</strong>, add <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, and <code>GOOGLE_REDIRECT_URI</code> (the URL from step 2).</li>
+      <li>Redeploy, then return here and click <strong>Connect Gmail</strong>.</li>
+    </ol>
+    <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">No password is ever stored — only a revocable OAuth token, held in your own Upstash store.</div>
+
   {% else %}
-    <!-- No credentials yet: show setup steps -->
+    <!-- Local run, no credentials.json yet -->
     <div style="margin-top:16px; font-size:13px; font-weight:600; color:#44474d; margin-bottom:8px;">One-time setup (free)</div>
     <ol class="steps">
       <li>In the <strong>Google Cloud Console</strong>, create a project and enable the <strong>Gmail API</strong>.</li>

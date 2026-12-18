@@ -3,25 +3,23 @@ import time
 import email
 import datetime
 from email import policy
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, session
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import db, classifier
 from .classifier import KEYWORD_RULES
 from data.seed_training_data import CATEGORIES
 
-# On Vercel's serverless runtime there's no local browser for the OAuth
-# consent screen and no writable place to keep a long-lived token, so Gmail
-# connect/sync is disabled there; the app still works fully via paste/upload.
+# On Vercel's serverless runtime there's no persistent disk for a local
+# token file and no local browser to open for the Desktop OAuth flow, so
+# gmail_service switches internally to a web-redirect flow backed by
+# Upstash Redis there. Locally it uses the Desktop flow + token.json.
 IS_SERVERLESS = bool(os.environ.get("VERCEL"))
 
-if not IS_SERVERLESS:
-    try:
-        from . import gmail_service
-        GMAIL_AVAILABLE = True
-    except Exception:
-        gmail_service = None
-        GMAIL_AVAILABLE = False
-else:
+try:
+    from . import gmail_service
+    GMAIL_AVAILABLE = True
+except Exception:
     gmail_service = None
     GMAIL_AVAILABLE = False
 
@@ -64,7 +62,11 @@ def _relative_time(iso_str):
 
 def create_app():
     app = Flask(__name__)
-    app.secret_key = "arcellor-email-classifier-dev-key"
+    app.secret_key = os.environ.get("FLASK_SECRET_KEY", "arcellor-email-classifier-dev-key")
+    # Vercel terminates TLS and proxies requests as http internally; without
+    # this, Flask thinks requests are http and the OAuth redirect URI won't
+    # match the https one registered with Google.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
     db.init_db()
 
     @app.context_processor
@@ -170,14 +172,55 @@ def create_app():
             flash("Gmail libraries are not installed on the server.", "error")
             return redirect(url_for("settings"))
         if not gmail_service.credentials_available():
-            flash("credentials.json not found. Add your Google OAuth client file to the project "
-                  "root, then click Connect again.", "error")
+            if IS_SERVERLESS:
+                flash("Gmail isn't configured on this deployment yet. Add GOOGLE_CLIENT_ID, "
+                      "GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI and an Upstash Redis store "
+                      "in Vercel's project settings, then redeploy.", "error")
+            else:
+                flash("credentials.json not found. Add your Google OAuth client file to the "
+                      "project root, then click Connect again.", "error")
             return redirect(url_for("settings"))
+
+        if IS_SERVERLESS:
+            # Web redirect flow: send the user to Google, remember the OAuth
+            # state in their session so the callback can verify it.
+            try:
+                auth_url, state = gmail_service.build_auth_url()
+                session["gmail_oauth_state"] = state
+                return redirect(auth_url)
+            except Exception as e:
+                flash(f"Could not start Gmail sign-in: {e}", "error")
+                return redirect(url_for("settings"))
+
         try:
             gmail_service.connect()
             flash("Gmail connected successfully. You can now sync emails.", "success")
         except Exception as e:
             flash(f"Could not connect to Gmail: {e}", "error")
+        return redirect(url_for("settings"))
+
+    @app.route("/gmail/oauth2callback")
+    def gmail_oauth2callback():
+        if not GMAIL_AVAILABLE or not IS_SERVERLESS:
+            flash("Gmail web sign-in is not applicable here.", "error")
+            return redirect(url_for("settings"))
+
+        error = request.args.get("error")
+        if error:
+            flash(f"Google sign-in was cancelled or failed: {error}", "error")
+            return redirect(url_for("settings"))
+
+        expected_state = session.pop("gmail_oauth_state", None)
+        returned_state = request.args.get("state")
+        if not expected_state or expected_state != returned_state:
+            flash("Sign-in session expired or didn't match — please click Connect Gmail again.", "error")
+            return redirect(url_for("settings"))
+
+        try:
+            gmail_service.exchange_code(expected_state, request.url)
+            flash("Gmail connected successfully. You can now sync emails.", "success")
+        except Exception as e:
+            flash(f"Could not complete Gmail sign-in: {e}", "error")
         return redirect(url_for("settings"))
 
     @app.route("/gmail/sync", methods=["POST"])
