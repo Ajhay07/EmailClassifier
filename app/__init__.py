@@ -233,6 +233,10 @@ def create_app():
             max_results = int(request.form.get("max_results", 20))
         except ValueError:
             max_results = 20
+        if IS_SERVERLESS:
+            # Each message is its own Gmail API round trip; keep this well
+            # under the function's time limit on serverless hosting.
+            max_results = max(1, min(max_results, 15))
         summary = gmail_service.fetch_and_classify(
             classifier, db, max_results=max_results, apply_labels=apply_labels
         )

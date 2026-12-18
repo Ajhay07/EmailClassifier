@@ -6,5 +6,10 @@
   "routes": [
     { "src": "/static/(.*)", "dest": "/app/static/$1" },
     { "src": "/(.*)", "dest": "api/index.py" }
-  ]
+  ],
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60
+    }
+  }
 }
