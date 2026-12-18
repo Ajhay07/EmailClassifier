@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <h2>Classified Emails</h2>
+  <p>Every email the system has processed, with its assigned category. Filter, reassign, or remove entries.</p>
+</div>
+
+<div class="panel">
+  <div class="table-head">
+    <div>
+      <h3>{{ stats.total }} email{{ '' if stats.total == 1 else 's' }} total</h3>
+      <div class="th-sub">Showing {{ emails|length }} in “{{ selected_category if selected_category != 'All' else 'All Categories' }}”</div>
+    </div>
+    <div class="th-tools">
+      <form method="GET" id="filter-form">
+        <select class="filter" name="category" onchange="document.getElementById('filter-form').submit()">
+          {% for c in categories %}
+            <option value="{{ c }}" {% if c == selected_category %}selected{% endif %}>{{ c if c != 'All' else 'All Categories' }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    </div>
+  </div>
+
+  {% if emails %}
+  <table>
+    <thead><tr><th>SUBJECT</th><th>CATEGORY</th><th>SENDER</th><th>RECEIVED</th><th></th></tr></thead>
+    <tbody>
+      {% for e in emails %}
+        {% set col = category_color(e.final_category) %}
+        <tr>
+          <td>
+            <div class="subj-cell">
+              <div class="mi"><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px;"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></div>
+              <div><div class="st">{{ e.subject or '(no subject)' }}</div><div class="sp">{{ e.body }}</div></div>
+            </div>
+          </td>
+          <td><span class="badge" style="color:{{ col[0] }}; background:{{ col[1] }};"><span class="bdot"></span>{{ e.final_category }}</span></td>
+          <td class="sender">{{ e.sender or '—' }}</td>
+          <td class="recv">{{ relative_time(e.created_at) }}</td>
+          <td style="text-align:right;">
+            <button class="kebab" type="button" onclick="toggleActions('a{{ e.id }}')" title="Actions">
+              <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.4" fill="currentColor" stroke="none"/></svg>
+            </button>
+          </td>
+        </tr>
+        <tr class="actions-row" id="a{{ e.id }}" style="display:none;">
+          <td colspan="5">
+            <div class="actions-wrap">
+              <span class="conf-pill">{{ (e.confidence * 100) | round(0) | int }}% confidence{% if e.corrected %} · corrected{% endif %}</span>
+              <span class="lbl">Reassign:</span>
+              <form method="POST" action="{{ url_for('correct_category', email_id=e.id) }}" class="inline" style="display:flex; gap:8px; align-items:center;">
+                <select name="category">
+                  {% for c in all_categories %}<option value="{{ c }}" {% if c == e.final_category %}selected{% endif %}>{{ c }}</option>{% endfor %}
+                </select>
+                <button type="submit" class="btn ghost sm">Save correction</button>
+              </form>
+              <form method="POST" action="{{ url_for('delete_email', email_id=e.id) }}" class="inline">
+                <button type="submit" class="btn ghost sm" style="color:#b91c1c; border-color:#f0c9c9;">Delete</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">
+    <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+    <div style="font-weight:600; color:#44474d;">No emails in this category</div>
+    <div style="font-size:13px; margin-top:4px;">Classify an email from the dashboard to populate this list.</div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function toggleActions(id) {
+    var row = document.getElementById(id);
+    row.style.display = row.style.display === 'none' ? 'table-row' : 'none';
+  }
+</script>
+{% endblock %}

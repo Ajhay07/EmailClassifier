@@ -1,0 +1,13 @@
+# Secrets — never commit these
+credentials.json
+token.json
+
+# Local data & trained model artifacts
+data/emails.db
+model/classifier.joblib
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

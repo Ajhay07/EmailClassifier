@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <h2>Settings</h2>
+  <p>Model configuration, email integration, and maintenance actions.</p>
+</div>
+
+<div class="set-card">
+  <h3>Email Integration — Gmail</h3>
+  <div class="sc-sub">Connect the company inbox so emails are pulled in and classified automatically, instead of pasting them by hand.</div>
+
+  <div class="set-row">
+    <div>
+      <div class="sr-k">Gmail Account</div>
+      <div class="sr-v">
+        {% if gmail.connected %}
+          {{ gmail.email }}
+        {% elif gmail.has_credentials %}
+          Credentials found — not yet authorized
+        {% else %}
+          Not connected — classification is manual (paste / upload) for now
+        {% endif %}
+      </div>
+    </div>
+    {% if gmail.connected %}
+      <span class="status-chip on"><span style="width:7px;height:7px;border-radius:50%;background:currentColor;"></span> Connected</span>
+    {% else %}
+      <span class="status-chip off"><span style="width:7px;height:7px;border-radius:50%;background:currentColor;"></span> Not connected</span>
+    {% endif %}
+  </div>
+
+  {% if is_serverless %}
+    <!-- Demo deployment: Gmail OAuth needs a local browser + persistent token,
+         neither available on serverless hosting. -->
+    <div style="margin-top:14px; font-size:13.5px; color:#44474d; display:flex; align-items:flex-start; gap:10px;">
+      <svg class="ic" viewBox="0 0 24 24" style="flex-shrink:0; margin-top:2px; color:var(--orange);"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r=".5" fill="currentColor"/></svg>
+      <div>
+        This is a hosted demo. Gmail sign-in opens a browser on the server and needs a persistent token, which this hosting can't provide — so it's disabled here.
+        <br>The classifier, dashboard, categories, and analytics below all run live — paste or upload an email to try it. Gmail sync works when the app is run locally (<code>python main.py</code>) with a <code>credentials.json</code> file.
+      </div>
+    </div>
+
+  {% elif gmail.connected %}
+    <!-- Connected: show sync controls -->
+    <form method="POST" action="{{ url_for('gmail_sync') }}" style="margin-top:16px;">
+      <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap;">
+        <label style="margin:0; display:flex; align-items:center; gap:8px; font-weight:500; color:#44474d;">
+          Fetch latest
+          <input type="number" name="max_results" value="20" min="1" max="100" style="width:72px; padding:7px 9px; border:1px solid var(--line); border-radius:7px; font-family:inherit;">
+          emails
+        </label>
+        <label style="margin:0; display:flex; align-items:center; gap:8px; font-weight:500; color:#44474d;">
+          <input type="checkbox" name="apply_labels"> Also apply category labels back in Gmail
+        </label>
+      </div>
+      <div style="height:14px"></div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="submit" class="btn orange sm">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>
+          Sync &amp; classify now
+        </button>
+      </div>
+    </form>
+    <form method="POST" action="{{ url_for('gmail_disconnect') }}" style="margin-top:10px;">
+      <button type="submit" class="btn ghost sm" style="color:#b91c1c; border-color:#f0c9c9;">Disconnect Gmail</button>
+    </form>
+
+  {% elif gmail.has_credentials %}
+    <!-- Credentials present, needs authorization -->
+    <div style="margin-top:14px; font-size:13.5px; color:#44474d;">OAuth credentials are in place. Authorize the app to finish connecting — a browser window will open for the company Google account to sign in.</div>
+    <div style="height:14px"></div>
+    <form method="POST" action="{{ url_for('gmail_connect') }}">
+      <button type="submit" class="btn orange sm">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M3 5h18v14H3z"/><path d="m3 7 9 6 9-6"/></svg>
+        Connect Gmail
+      </button>
+    </form>
+
+  {% else %}
+    <!-- No credentials yet: show setup steps -->
+    <div style="margin-top:16px; font-size:13px; font-weight:600; color:#44474d; margin-bottom:8px;">One-time setup (free)</div>
+    <ol class="steps">
+      <li>In the <strong>Google Cloud Console</strong>, create a project and enable the <strong>Gmail API</strong>.</li>
+      <li>Create an <strong>OAuth client ID</strong> of type <strong>Desktop app</strong> and download the JSON.</li>
+      <li>Rename it to <code>credentials.json</code> and place it in the project root folder.</li>
+      <li>Return here and click <strong>Connect Gmail</strong> — sign in once with the company account.</li>
+    </ol>
+    <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">No password is ever stored — only a revocable OAuth token held locally on this machine.</div>
+    <div style="height:14px"></div>
+    <form method="POST" action="{{ url_for('gmail_connect') }}">
+      <button type="submit" class="btn ghost sm">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M3 5h18v14H3z"/><path d="m3 7 9 6 9-6"/></svg>
+        Connect Gmail
+      </button>
+    </form>
+  {% endif %}
+</div>
+
+<div class="set-card">
+  <h3>Classification Model</h3>
+  <div class="sc-sub">The on-device model that assigns categories. Runs locally — no external API, no per-email cost.</div>
+  <div class="set-row"><div class="sr-k">Algorithm</div><div class="sr-v">TF-IDF + Linear SVM (calibrated)</div></div>
+  <div class="set-row"><div class="sr-k">Categories</div><div class="sr-v">{{ stats.categories }} active</div></div>
+  <div class="set-row"><div class="sr-k">Emails processed</div><div class="sr-v">{{ "{:,}".format(stats.total) }}</div></div>
+  <div class="set-row"><div class="sr-k">Accuracy (uncorrected rate)</div><div class="sr-v">{{ stats.accuracy }}%</div></div>
+  <div class="set-row"><div class="sr-k">Avg processing time</div><div class="sr-v">{{ stats.avg_seconds }}s per email</div></div>
+</div>
+
+<div class="set-card">
+  <h3>Maintenance</h3>
+  <div class="sc-sub">Fold your manual corrections back into the model so it keeps improving on Arcellor’s real emails.</div>
+  <form method="POST" action="{{ url_for('retrain') }}">
+    <button type="submit" class="btn ghost sm">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>
+      Retrain model with corrections
+    </button>
+  </form>
+</div>
+{% endblock %}

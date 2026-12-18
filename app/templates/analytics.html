@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <h2>Analytics</h2>
+  <p>Volume and distribution of classified customer emails across categories.</p>
+</div>
+
+<section class="stats">
+  <div class="stat accent">
+    <div class="icon"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></div>
+    <div><div class="s-label">TOTAL EMAILS</div><div class="s-value">{{ "{:,}".format(stats.total) }}</div><div class="s-sub">Processed to date</div></div>
+  </div>
+  <div class="stat">
+    <div class="icon"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></div>
+    <div><div class="s-label">MODEL ACCURACY</div><div class="s-value">{{ stats.accuracy }}%</div><div class="s-sub">{{ stats.corrected }} correction{{ '' if stats.corrected == 1 else 's' }}</div></div>
+  </div>
+  <div class="stat">
+    <div class="icon"><svg class="ic" viewBox="0 0 24 24"><path d="M12.6 2.6 21 11a2 2 0 0 1 0 2.8l-6.3 6.3a2 2 0 0 1-2.8 0L3.5 11.7A2 2 0 0 1 3 10.3V4a1.4 1.4 0 0 1 1.4-1.4h6.3a2 2 0 0 1 1.9.6Z"/></svg></div>
+    <div><div class="s-label">TOP CATEGORY</div><div class="s-value" style="font-size:18px; margin-top:6px;">{{ top_category or '—' }}</div><div class="s-sub">Most common</div></div>
+  </div>
+  <div class="stat">
+    <div class="icon"><svg class="ic" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z"/></svg></div>
+    <div><div class="s-label">AVG PROCESSING</div><div class="s-value">{{ stats.avg_seconds }}s</div><div class="s-sub">Per email</div></div>
+  </div>
+</section>
+
+<div class="panel panel-pad">
+  <h3 style="margin:0 0 4px; font-size:15px; font-weight:700;">Emails by category</h3>
+  <div style="font-size:12px; color:var(--muted); margin-bottom:16px;">Share of total classified volume</div>
+
+  {% if stats.total > 0 %}
+    {% for row in distribution %}
+      {% set col = category_color(row.category) %}
+      <div class="bar-row">
+        <div class="bl">{{ row.category }}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:{{ row.pct }}%; background:{{ col[0] }};"></div></div>
+        <div class="bv">{{ row.count }}</div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <div class="empty" style="padding:30px;">
+      <div style="font-weight:600; color:#44474d;">No data yet</div>
+      <div style="font-size:13px; margin-top:4px;">Classify some emails to see the distribution.</div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

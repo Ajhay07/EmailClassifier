@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <h2>Categories</h2>
+  <p>The categories the model sorts emails into, the keyword rules that reinforce each one, and how many emails currently sit in each.</p>
+</div>
+
+<div class="cat-grid">
+  {% for c in category_cards %}
+    {% set col = category_color(c.name) %}
+    <div class="cat-card">
+      <div class="cc-top">
+        <span class="badge" style="color:{{ col[0] }}; background:{{ col[1] }};"><span class="bdot"></span>{{ c.name }}</span>
+        <span class="cc-count">{{ c.count }} email{{ '' if c.count == 1 else 's' }}</span>
+      </div>
+      <div style="font-size:12px; color:var(--muted); font-weight:600; margin-bottom:8px;">KEYWORD RULES</div>
+      <div class="kw-list">
+        {% if c.keywords %}
+          {% for kw in c.keywords %}<span class="kw">{{ kw }}</span>{% endfor %}
+        {% else %}
+          <span class="kw none">No keyword rules — classified by the ML model only</span>
+        {% endif %}
+      </div>
+    </div>
+  {% endfor %}
+</div>
+
+<div class="set-card" style="margin-top:20px;">
+  <h3>How categories work</h3>
+  <div class="sc-sub">Each email gets a score from the trained ML model (TF-IDF + SVM). Keyword rules add a confidence bump when their terms appear, so obvious cases — like “invoice” or “click here” — land in the right place even on short messages. Add training examples and retrain to teach the model new category patterns.</div>
+</div>
+{% endblock %}
